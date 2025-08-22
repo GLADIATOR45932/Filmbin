@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<title>CineVerse</title>
+<style>
+  :root{
+    --bg:#0e0f12;         /* dark grey */
+    --panel:#161820;      /* deep panel */
+    --ink:#f3f5f7;        /* text */
+    --muted:#a7acb7;      /* muted */
+    --line:#222530;       /* borders */
+    --orange:#ff7a18;     /* accent orange */
+    --orange2:#ff9a3c;    /* softer */
+    --danger:#ff3355;
+    --ok:#21c16b;
+    --chip:#1d2130;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family: ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif}
+  a{color:inherit;text-decoration:none}
+
+  /* Floating orange blobs on grey */
+  body::before, body::after{
+    content:""; position:fixed; z-index:0; width:48vmin; height:48vmin; border-radius:50%;
+    background:
+      radial-gradient(closest-side, rgba(255,122,24,.25), transparent 60%),
+      conic-gradient(from 0deg, rgba(255,154,60,.35), transparent 40%, rgba(255,122,24,.5), transparent 70%);
+    filter: blur(18px) saturate(140%); animation: float 9s linear infinite; pointer-events:none;
+  }
+  body::before{ top:-10vmin; left:-12vmin }
+  body::after{ bottom:-12vmin; right:-10vmin; animation-direction:reverse }
+  @keyframes float{ 50%{ transform:translateY(10px) rotate(180deg)} 100%{ transform:rotate(360deg)} }
+
+  /* App shell */
+  .app{ position:relative; min-height:100%; padding:92px 14px 92px; isolation:isolate}
+  header{
+    position:fixed; inset:0 0 auto 0; height:74px; z-index:10;
+    display:flex; align-items:center; gap:10px;
+    background:linear-gradient(180deg,#12151c,#0f1117);
+    border-bottom:1px solid var(--line);
+    padding:10px 12px;
+  }
+  .brand-center{ position:absolute; left:50%; transform:translateX(-50%); width:min(880px,95vw); display:flex; gap:10px; align-items:center; justify-content:center}
+  .search{
+    flex:1; display:flex; align-items:center; gap:10px;
+    background:#121521; border:1px solid var(--line); border-radius:14px; padding:10px 12px;
+  }
+  .search svg{width:20px;height:20px;stroke:#9aa3b2;fill:none;stroke-width:2}
+  .search input{
+    flex:1; background:transparent; border:0; outline:0; color:#fff; font-size:14px
+  }
+  .rightbar{ margin-left:auto; display:flex; align-items:center; gap:8px}
+  .icon-btn{
+    width:46px;height:46px;border-radius:12px;border:1px solid var(--line);
+    background:linear-gradient(180deg,#171a24,#121521);display:grid;place-items:center;cursor:pointer;transition:.15s transform ease
+  }
+  .icon-btn:active{ transform:scale(.96)}
+  .icon{width:24px;height:24px;stroke:#ff8a30;fill:none;stroke-width:2.2}
+
+  /* News ticker */
+  .ticker{ position:fixed; top:74px; left:0; right:0; z-index:9; background:#131622; border-bottom:1px solid var(--line); }
+  .ticker .inner{ max-width:1100px; margin:0 auto; padding:8px 14px; display:flex; align-items:center; gap:10px }
+  .pill{ padding:6px 10px; border-radius:999px; background:#1b2030; font-size:12px; border:1px solid var(--line)}
+  .news{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; color:var(--muted)}
+
+  /* Main grid */
+  .grid{ max-width:1100px; margin:0 auto; display:grid; gap:16px }
+  .cols{ display:grid; gap:16px; grid-template-columns:1fr; }
+  @media (min-width:900px){ .cols{ grid-template-columns:1fr 1fr } }
+
+  .section{ background:linear-gradient(180deg,#141826,#0f121a); border:1px solid var(--line); border-radius:18px; padding:12px }
+  .section .hd{ display:flex; align-items:center; justify-content:space-between; padding:6px 6px 10px }
+  .section .title{ font-weight:900; letter-spacing:.08em }
+  .row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+
+  /* Chips */
+  .chip{ padding:8px 12px; border-radius:999px; background:var(--chip); border:1px solid var(--line); font-size:12px; cursor:pointer }
+  .chip.active{ outline:2px solid rgba(255,122,24,.45) }
+
+  /* Cards */
+  .wrap{ display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:12px }
+  .card{ background:#121521; border:1px solid var(--line); border-radius:14px; overflow:hidden; position:relative }
+  .poster{ aspect-ratio: 2/3; background:#0d0f14; display:grid; place-items:center; overflow:hidden }
+  .poster img{ width:100%; height:100%; object-fit:cover }
+  .fav{ position:absolute; top:8px; left:8px; width:38px; height:38px; border-radius:10px; border:1px solid var(--line); background:rgba(20,24,38,.85); display:grid; place-items:center; cursor:pointer }
+  .fav svg{ width:20px; height:20px; fill: none; stroke:#ff5577; stroke-width:2 }
+  .meta{ padding:8px 10px }
+  .name{ font-weight:800; font-size:13px; line-height:1.25; min-height:34px }
+  .year{ color:var(--muted); font-size:12px; margin-top:4px }
+
+  /* Drawer (details) */
+  .drawer{ position:fixed; top:74px; right:0; bottom:0; width:min(720px,96vw); transform:translateX(100%); transition:.18s ease transform;
+    background:linear-gradient(180deg,#121628,#0d1018); border-left:1px solid var(--line); z-index:12; display:flex; flex-direction:column }
+  .drawer.show{ transform:translateX(0) }
+  .dhd{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line) }
+  .dbd{ padding:12px 14px; overflow:auto }
+  .dgrid{ display:grid; gap:14px; grid-template-columns:110px 1fr }
+  @media (max-width:560px){ .dgrid{ grid-template-columns:1fr } }
+  .stat{ display:grid; gap:8px; }
+  .stat .row{ gap:6px }
+  .label{ font-size:12px; color:var(--muted) }
+  .badge{ padding:4px 8px; border-radius:10px; font-size:12px; border:1px solid var(--line); background:#161a28 }
+  .flag{ font-size:18px; }
+  .actors{ display:flex; gap:6px; flex-wrap:wrap }
+  .actor{ padding:6px 10px; border-radius:10px; background:#171b2a; border:1px solid var(--line); font-size:12px }
+  .season{ margin-top:8px }
+  .ep-list{ display:grid; gap:10px; margin-top:10px }
+  .ep{ display:grid; grid-template-columns:80px 1fr auto; gap:10px; align-items:center; background:#121521; border:1px solid var(--line); border-radius:10px; padding:6px }
+  .ep img{ width:80px; height:54px; object-fit:cover; border-radius:8px }
+  .play{ padding:8px 12px; border-radius:10px; border:1px solid var(--line); background:linear-gradient(180deg,#1a1f30,#121826); cursor:pointer; font-weight:800 }
+  .play.red{ border-color:#7a0d23; background:linear-gradient(180deg,#ff395f,#e61d45); color:#fff }
+
+  /* Player modal */
+  .modal{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); z-index:20; padding:14px }
+  .modal.show{ display:flex }
+  .sheet{ width:min(860px,98vw); background:linear-gradient(180deg,#121628,#0f1320); border:1px solid var(--line); border-radius:14px; overflow:hidden }
+  .sheet .hd{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line) }
+  .sheet .bd{ padding:12px 14px }
+  .opts{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px }
+  .opt{ padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:#161a2a; cursor:pointer; font-size:13px }
+  .opt.active{ outline:2px solid rgba(255,122,24,.5)}
+  video{ width:100%; max-height:70vh; background:#000 }
+
+  /* Side menu (hamburger) */
+  .hambox{ position:fixed; top:74px; right:0; bottom:0; width:min(360px,90vw); transform:translateX(100%); transition:.18s ease transform; background:#111522; border-left:1px solid var(--line); z-index:16; display:flex; flex-direction:column }
+  .hambox.show{ transform:translateX(0) }
+  .hamhd{ padding:12px 14px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px }
+  .hamuser{ display:flex; align-items:center; gap:10px }
+  .avatar{ width:42px; height:42px; border-radius:50%; background:#0d0f16; border:1px solid var(--line); overflow:hidden; display:grid; place-items:center; font-weight:900 }
+  .hamsec{ padding:12px 14px; display:grid; gap:10px }
+  .item{ display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:#141828; cursor:pointer }
+  .item .l{ display:flex; align-items:center; gap:10px }
+  .item .ico{ width:22px; height:22px; border-radius:6px; background:#1a1f30; display:grid; place-items:center; font-size:12px }
+  .logout{ color:var(--danger); font-weight:800 }
+
+  /* Auth & admin */
+  .drop{ position:fixed; inset:auto 14px 14px auto; width:min(680px,96vw); background:#121622; border:1px solid var(--line); border-radius:14px; overflow:hidden; z-index:18; display:none }
+  .drop.show{ display:block }
+  .blk{ padding:12px 14px; border-bottom:1px solid var(--line) }
+  .fld{ display:grid; gap:6px; margin-top:8px }
+  .inp,.file{ width:100%; background:#0f1220; border:1px solid var(--line); border-radius:12px; padding:10px 12px; color:#fff }
+  .note{ font-size:12px; color:var(--muted) }
+
+  /* Category/filters row under header */
+  .filters{ max-width:1100px; margin:126px auto 12px; display:flex; gap:8px; padding:0 14px; flex-wrap:wrap }
+  .filter-group{ display:flex; gap:8px; align-items:center; background:#121521; border:1px solid var(--line); border-radius:12px; padding:6px 8px }
+  .filter-title{ font-size:12px; color:var(--muted) }
+
+  footer{ position:fixed; left:0; right:0; bottom:0; height:74px; display:flex; align-items:center; justify-content:center; border-top:1px solid var(--line); background:linear-gradient(180deg,#0f1118,#0c0e14); z-index:8 }
+  .foot{ max-width:1100px; width:100%; padding:0 14px; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand-center">
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="q" placeholder="Search movies, series, people... (e.g., Inception, Bitcoin Heist, Keanu Reeves)"/>
+    </div>
+  </div>
+  <div class="rightbar">
+    <button class="icon-btn" id="btnAccount" title="Account">
+      <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    </button>
+    <button class="icon-btn" id="btnMenu" title="Menu">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="ticker">
+  <div class="inner">
+    <span class="pill">News</span>
+    <div id="newsText" class="news">Welcome to CineVerse — legal demo build. Admin can import/update catalog, no reset needed.</div>
+  </div>
+</div>
+
+<!-- Filters row -->
+<div class="filters">
+  <div class="filter-group">
+    <span class="filter-title">Genres</span>
+    <div id="chipsGenres" class="row"></div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-title">Countries</span>
+    <div id="chipsCountries" class="row"></div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-title">Actors</span>
+    <div id="chipsActors" class="row"></div>
+  </div>
+</div>
+
+<div class="app">
+  <div class="grid">
+    <div class="cols">
+      <div class="section">
+        <div class="hd">
+          <div class="title">New Releases</div>
+          <div class="row" id="chipsNew"></div>
+        </div>
+        <div id="listNew" class="wrap"></div>
+      </div>
+      <div class="section">
+        <div class="hd">
+          <div class="title">Top Rated</div>
+          <div class="row" id="chipsTop"></div>
+        </div>
+        <div id="listTop" class="wrap"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer><div class="foot">Demo build • All data stored locally on your device • Add real sources later.</div></footer>
+
+<!-- Details Drawer -->
+<aside id="drawer" class="drawer">
+  <div class="dhd">
+    <div style="font-weight:900; letter-spacing:.08em" id="dTitle">Details</div>
+    <button class="icon-btn" id="dClose" title="Close">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg>
+    </button>
+  </div>
+  <div class="dbd">
+    <div class="dgrid">
+      <div class="poster"><img id="dPoster" alt="poster"/></div>
+      <div class="stat">
+        <div class="row">
+          <span class="badge" id="dYear">Year</span>
+          <span class="badge" id="dRating">Rating</span>
+          <span class="badge" id="dType">Type</span>
+          <span class="badge" id="dStatus">Status</span>
+        </div>
+        <div class="row">
+          <span class="label">Country:</span>
+          <span class="flag" id="dFlag">🏳️</span>
+          <span id="dCountry"></span>
+        </div>
+        <div class="row" id="dGenres"></div>
+        <div class="actors" id="dActors"></div>
+        <div class="fld"><label class="label">Overview</label><div id="dOverview"></div></div>
+        <div class="row">
+          <button class="play red" id="btnPlayMain">Play</button>
+          <button class="play" id="btnAddWatch">Add to Watchlist</button>
+          <button class="play" id="btnFav">❤️ Favorite</button>
+        </div>
+
+        <div id="seriesBox" class="season" style="display:none">
+          <div class="fld">
+            <label class="label">Seasons</label>
+            <select id="seasonSel" class="inp"></select>
+          </div>
+          <div class="ep-list" id="epList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- Player Modal -->
+<div class="modal" id="playerModal">
+  <div class="sheet">
+    <div class="hd">
+      <div style="font-weight:900; letter-spacing:.08em" id="pTitle">Player</div>
+      <button class="icon-btn" id="pClose" title="Close">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg>
+      </button>
+    </div>
+    <div class="bd">
+      <div class="opts" id="optsLang">
+        <div class="opt" data-lang="dub">Dubbed (FA)</div>
+        <div class="opt" data-lang="sub">Subtitled</div>
+        <div class="opt" data-lang="orig">Original</div>
+      </div>
+      <div class="opts" id="optsQ">
+        <div class="opt" data-q="480">480p</div>
+        <div class="opt" data-q="720">720p</div>
+        <div class="opt" data-q="1080">1080p</div>
+      </div>
+      <div class="opts" id="optsDl">
+        <a id="dlBtn" class="opt" href="#" download>Download</a>
+      </div>
+      <video id="player" controls></video>
+    </div>
+  </div>
+</div>
+
+<!-- Account dropdown -->
+<div id="authDrop" class="drop">
+  <div class="blk">
+    <div style="font-weight:900; letter-spacing:.08em">Sign up / Sign in</div>
+    <div class="fld"><label>Phone</label><input id="ph" class="inp" placeholder="+98..." inputmode="tel"></div>
+    <div class="row" style="gap:8px; margin-top:6px">
+      <button id="sendOtp" class="play">Send Code</button>
+      <div class="note" id="otpNote"></div>
+    </div>
+    <div class="fld"><label>OTP</label><input id="otp" class="inp" placeholder="4-digit" inputmode="numeric" maxlength="6"></div>
+    <div class="fld"><label>Username (set once)</label><input id="uname" class="inp" placeholder="Your name"></div>
+    <div class="fld"><label>Password (set once per phone)</label><input id="pw" class="inp" placeholder="New or existing password" type="password"></div>
+    <div class="row" style="gap:8px">
+      <button id="enter" class="play red">Enter</button>
+      <button id="forgotBtn" class="play">Forgot password</button>
+      <div class="note" id="authNote"></div>
+    </div>
+  </div>
+
+  <!-- Forgot -->
+  <div class="blk">
+    <div style="font-weight:900">Reset password</div>
+    <div class="fld"><label>New password</label><input id="npw" class="inp" type="password"></div>
+    <div class="fld"><label>Repeat new password</label><input id="rpw" class="inp" type="password"></div>
+    <div class="row" style="gap:8px">
+      <button id="resetBtn" class="play">Save new password</button>
+      <div class="note">Requires valid phone & OTP.</div>
+    </div>
+  </div>
+
+  <!-- Admin (hidden flow) -->
+  <div class="blk" id="adminBlk" style="display:none">
+    <div style="font-weight:900">Admin unlock</div>
+    <div class="fld"><label>Special key</label><input id="adminKey" class="inp" placeholder="••••••"></div>
+    <div class="fld"><label>Admin pass (private)</label><input id="adminPass" class="inp" placeholder="Set your private pass"></div>
+    <div class="note">After unlock, use menu → Admin Panel to manage catalog.</div>
+  </div>
+</div>
+
+<!-- Side menu -->
+<aside id="menu" class="hambox">
+  <div class="hamhd">
+    <div class="hamuser">
+      <div id="avatar" class="avatar">👤</div>
+      <div>
+        <div id="uNameLbl" style="font-weight:900">Guest</div>
+        <div id="joinLbl" class="note">Not signed in</div>
+      </div>
+    </div>
+    <button id="btnCloseMenu" class="icon-btn" title="Close">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></svg>
+    </button>
+  </div>
+  <div class="hamsec">
+    <div class="item" id="navProfile"><div class="l"><div class="ico">👤</div><div>Profile</div></div><div>›</div></div>
+    <div class="item" id="navWatch"><div class="l"><div class="ico">🎬</div><div>Watchlist</div></div><div id="watchCount" class="badge">0</div></div>
+    <div class="item" id="navFavs"><div class="l"><div class="ico">❤️</div><div>Favorites</div></div><div id="favCount" class="badge">0</div></div>
+    <div class="item" id="navAdmin"><div class="l"><div class="ico">🛠️</div><div>Admin Panel</div></div><div>›</div></div>
+    <div class="item logout" id="navLogout"><div class="l"><div class="ico">🚪</div><div>Log out</div></div></div>
+  </div>
+</aside>
+
+<!-- Profile / Admin panels (simple overlays) -->
+<div id="profileDrop" class="drop">
+  <div class="blk">
+    <div style="font-weight:900">Profile</div>
+    <div class="fld"><label>Avatar</label><input id="avatarFile" class="file" type="file" accept="image/*"/></div>
+    <div class="fld"><label>Username</label><input id="profName" class="inp"/></div>
+    <div class="fld"><label>Joined</label><input id="profJoin" class="inp" readonly/></div>
+    <div class="row" style="gap:8px">
+      <button id="saveProf" class="play">Save</button>
+      <div class="note">Name & avatar persist locally.</div>
+    </div>
+  </div>
+</div>
+
+<div id="adminDrop" class="drop">
+  <div class="blk">
+    <div style="font-weight:900">Admin Panel</div>
+    <div class="note">Add or import titles. All data persists in your browser (no reset).</div>
+  </div>
+  <div class="blk">
+    <div style="font-weight:900">Quick add (movie/series)</div>
+    <div class="fld"><label>Type</label>
+      <select id="aType" class="inp"><option>movie</option><option>series</option></select></div>
+    <div class="fld"><label>Title</label><input id="aTitle" class="inp" placeholder="Title"/></div>
+    <div class="fld"><label>Year</label><input id="aYear" class="inp" inputmode="numeric" placeholder="2024"/></div>
+    <div class="fld"><label>Rating</label><input id="aRating" class="inp" inputmode="decimal" placeholder="8.6"/></div>
+    <div class="fld"><label>Country (flag code + name)</label><input id="aCountry" class="inp" placeholder="🇺🇸 United States"/></div>
+    <div class="fld"><label>Genres (comma)</label><input id="aGenres" class="inp" placeholder="Action, Drama"/></div>
+    <div class="fld"><label>Actors (comma)</label><input id="aActors" class="inp" placeholder="Actor A, Actor B"/></div>
+    <div class="fld"><label>Status</label><input id="aStatus" class="inp" placeholder="Completed / Ongoing / Season 1 finished"/></div>
+    <div class="fld"><label>Overview</label><textarea id="aOverview" class="inp" placeholder="Synopsis..."></textarea></div>
+    <div class="fld"><label>Poster URL</label><input id="aPoster" class="inp" placeholder="https://...jpg"/></div>
+    <div class="fld"><label>Streams (JSON by quality/lang)</label>
+      <textarea id="aStreams" class="inp" placeholder='{"orig":{"1080":"https://...mp4"},"dub":{"720":"https://...mp4"},"sub":{"480":"https://...mp4"}}'></textarea></div>
+    <div class="row" style="gap:8px">
+      <button id="addTitle" class="play red">Add</button>
+      <div class="note">For series, add seasons/episodes below.</div>
+    </div>
+  </div>
+
+  <div class="blk">
+    <div style="font-weight:900">Series: add season/episode</div>
+    <div class="fld"><label>Series Title</label><input id="sTitle" class="inp"/></div>
+    <div class="fld"><label>Season #</label><input id="sNum" class="inp" inputmode="numeric"/></div>
+    <div class="fld"><label>Episode #</label><input id="eNum" class="inp" inputmode="numeric"/></div>
+    <div class="fld"><label>Episode Name</label><input id="eName" class="inp"/></div>
+    <div class="fld"><label>Thumb URL</label><input id="eThumb" class="inp" placeholder="https://...jpg"/></div>
+    <div class="fld"><label>Streams (JSON by quality/lang)</label><textarea id="eStreams" class="inp" placeholder='{"orig":{"1080":"https://...mp4"},"sub":{"720":"https://...mp4"}}'></textarea></div>
+    <div class="row" style="gap:8px">
+      <button id="addEp" class="play">Add Episode</button>
+      <div class="note">Add multiple episodes; they attach to the chosen series.</div>
+    </div>
+  </div>
+
+  <div class="blk">
+    <div style="font-weight:900">Bulk import/export</div>
+    <div class="row" style="gap:8px">
+      <input id="bulkFile" type="file" class="file" accept="application/json"/>
+      <button id="bulkImport" class="play">Import JSON</button>
+      <button id="bulkExport" class="play">Export JSON</button>
+    </div>
+    <div class="note">Use this to “auto-update” catalog without resetting the site.</div>
+  </div>
+</div>
+
+<script>
+/* ========= State ========= */
+const ADMIN_PHONE = "09114392359";
+const SECRET_VORTEX = "vortex"; // never shown in UI
+
+const st = {
+  news:[
+    "Breaking: New catalog items can be added by Admin without downtime.",
+    "Tip: Use the side menu → Admin Panel to import JSON.",
+    "CineVerse demo: movies + series with seasons, episodes, subtitles and qualities."
+  ],
+  newsIdx:0,
+  user:null, otp:null, admin:false, adminPass:null,
+  auth:{}, // phone -> {username, pass, joined, avatar}
+  catalog:[], // items
+  episodes:{}, // title -> {season -> [eps]}
+  favorites:[], watchlist:[],
+  filters:{ q:"", genres:new Set(), countries:new Set(), actors:new Set() },
+};
+
+(function load(){
+  try{
+    const u=localStorage.getItem("cv_user"); if(u) st.user=JSON.parse(u);
+    const a=localStorage.getItem("cv_auth"); if(a) st.auth=JSON.parse(a);
+    const c=localStorage.getItem("cv_catalog"); if(c) st.catalog=JSON.parse(c);
+    const e=localStorage.getItem("cv_eps"); if(e) st.episodes=JSON.parse(e);
+    const f=localStorage.getItem("cv_favs"); if(f) st.favorites=JSON.parse(f);
+    const w=localStorage.getItem("cv_watch"); if(w) st.watchlist=JSON.parse(w);
+    const ad=localStorage.getItem("cv_admin"); if(ad){ const o=JSON.parse(ad); st.admin=o.admin; st.adminPass=o.pass||null; }
+  }catch(e){}
+})();
+
+/* ========= Demo seed ========= */
+if(!st.catalog.length){
+  st.catalog = [
+    {id:1,type:"movie",title:"Inception",year:2010,rating:8.8,country:"🇺🇸 United States",genres:["Sci-Fi","Action"],actors:["Leonardo DiCaprio","Joseph Gordon-Levitt"],status:"Completed",overview:"A thief who steals corporate secrets through dream-sharing technology is given the inverse task of planting an idea.",poster:"https://image.tmdb.org/t/p/w342/qmDpIHrmpJINaRKAfWQfftjCdyi.jpg",
+      streams:{orig:{1080:"https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"}}},
+    {id:2,type:"series",title:"Dark",year:2017,rating:8.7,country:"🇩🇪 Germany",genres:["Mystery","Sci-Fi"],actors:["Louis Hofmann","Lisa Vicari"],status:"Completed",overview:"A missing child sets four families on a frantic hunt as they unearth a small town’s sinister past.",poster:"https://image.tmdb.org/t/p/w342/apbrbWs8M9lyOpJYU5WXrpFbk1Z.jpg",
+      streams:{orig:{1080:"https://storage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"}}},
+    {id:3,type:"movie",title:"The Godfather",year:1972,rating:9.2,country:"🇺🇸 United States",genres:["Crime","Drama"],actors:["Marlon Brando","Al Pacino"],status:"Completed",overview:"An organized crime dynasty's aging patriarch transfers control of his clandestine empire to his reluctant son.",poster:"https://image.tmdb.org/t/p/w342/3bhkrj58Vtu7enYsRolD1fZdja1.jpg",
+      streams:{orig:{720:"https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4"}}},
+    {id:4,type:"series",title:"Sherlock",year:2010,rating:9.1,country:"🇬🇧 United Kingdom",genres:["Crime","Drama"],actors:["Benedict Cumberbatch","Martin Freeman"],status:"Season 4 finished",overview:"A modern update finds the famous sleuth and his doctor partner solving crime in 21st century London.",poster:"https://image.tmdb.org/t/p/w342/f9zGxLHGyQB10cMDZNY5ZcGKhZi.jpg",
+      streams:{orig:{1080:"https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"}}},
+  ];
+  st.episodes["Dark"] = { 1:[
+    {ep:1,name:"Secrets",thumb:"https://image.tmdb.org/t/p/w300/qdZc6JlcsoFV3ayhtqof5cHIxHq.jpg",streams:{orig:{1080:"https://storage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"}}},
+    {ep:2,name:"Lies",thumb:"https://image.tmdb.org/t/p/w300/mFZBYwygJyI07212fVwZxUp3NEj.jpg",streams:{orig:{720:"https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4"}}},
+  ]};
+  st.episodes["Sherlock"] = { 1:[
+    {ep:1,name:"A Study in Pink",thumb:"https://image.tmdb.org/t/p/w300/hY7H0sikb6x6tEN84ImU8vz5KMN.jpg",streams:{orig:{1080:"https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4"}}}
+  ]};
+  persist();
+}
+
+/* ========= Helpers ========= */
+function persist(){
+  localStorage.setItem("cv_catalog", JSON.stringify(st.catalog));
+  localStorage.setItem("cv_eps", JSON.stringify(st.episodes));
+  localStorage.setItem("cv_favs", JSON.stringify(st.favorites));
+  localStorage.setItem("cv_watch", JSON.stringify(st.watchlist));
+  localStorage.setItem("cv_auth", JSON.stringify(st.auth));
+  if(st.user) localStorage.setItem("cv_user", JSON.stringify(st.user)); else localStorage.removeItem("cv_user");
+  if(st.admin) localStorage.setItem("cv_admin", JSON.stringify({admin:true, pass:st.adminPass})); else localStorage.removeItem("cv_admin");
+}
+function $(id){ return document.getElementById(id) }
+function byId(id){ return st.catalog.find(x=>x.id===id) }
+function uid(){ return Math.floor(Math.random()*1e9) }
+
+/* ========= News ticker ========= */
+function rotateNews(){
+  st.newsIdx=(st.newsIdx+1)%st.news.length;
+  $("newsText").textContent = st.news[st.newsIdx];
+}
+setInterval(rotateNews, 10000);
+
+/* ========= Chips (genres, countries, actors) ========= */
+const DEFAULT_GENRES=["Action","Drama","Comedy","Sci-Fi","Thriller","Animation","Romance","Crime","Fantasy","Documentary","Family"];
+const DEFAULT_COUNTRIES=["🇺🇸 United States","🇬🇧 United Kingdom","🇩🇪 Germany","🇫🇷 France","🇮🇷 Iran","🇯🇵 Japan","🇰🇷 South Korea","🇮🇳 India","🇨🇳 China","🇮🇹 Italy"];
+const DEFAULT_ACTORS=["Tom Cruise","Scarlett Johansson","Leonardo DiCaprio","Keanu Reeves","Robert De Niro","Benedict Cumberbatch","Louis Hofmann"];
+function makeChip(label, set, container){
+  const b=document.createElement("div"); b.className="chip"; b.textContent=label;
+  b.onclick=()=>{ if(set.has(label)) set.delete(label); else set.add(label); b.classList.toggle("active"); renderLists(); };
+  container.appendChild(b);
+}
+DEFAULT_GENRES.forEach(g=>makeChip(g, st.filters.genres, $("chipsGenres")));
+DEFAULT_COUNTRIES.forEach(c=>makeChip(c, st.filters.countries, $("chipsCountries")));
+DEFAULT_ACTORS.forEach(a=>makeChip(a, st.filters.actors, $("chipsActors")));
+
+/* ========= Search ========= */
+$("q").addEventListener("input", e=>{ st.filters.q=e.target.value.trim().toLowerCase(); renderLists(); });
+
+/* ========= Render lists ========= */
+function passFilters(item){
+  const q=st.filters.q;
+  const gs=[...st.filters.genres], cs=[...st.filters.countries], as=[...st.filters.actors];
+  if(q){
+    const hay=(item.title+" "+item.actors.join(" ")+" "+item.genres.join(" ")).toLowerCase();
+    if(!hay.includes(q)) return false;
+  }
+  if(gs.length && !gs.some(g=>item.genres.includes(g))) return false;
+  if(cs.length && !cs.some(c=>item.country===c)) return false;
+  if(as.length && !as.some(a=>item.actors.includes(a))) return false;
+  return true;
+}
+function card(item){
+  const d=document.createElement("div"); d.className="card";
+  d.innerHTML=`
+    <div class="poster"><img src="${item.poster}" alt="${item.title}"/></div>
+    <button class="fav" title="Favorite" data-id="${item.id}">
+      <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.3-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.7-7 10-7 10z"/></svg>
+    </button>
+    <div class="meta">
+      <div class="name">${item.title}</div>
+      <div class="year">${item.year} • ${item.type==="series"?"Series":"Movie"}</div>
+    </div>`;
+  d.onclick=(ev)=>{ if(ev.target.closest(".fav")) return; openDetails(item.id) };
+  d.querySelector(".fav").onclick=(ev)=>{ ev.stopPropagation(); toggleFav(item.id); };
+  return d;
+}
+function renderLists(){
+  const items=st.catalog.filter(passFilters);
+  const sortedNew=[...items].sort((a,b)=>b.year-a.year).slice(0,24);
+  const sortedTop=[...items].sort((a,b)=>b.rating-a.rating).slice(0,24);
+  $("listNew").innerHTML=""; sortedNew.forEach(it=>$("listNew").appendChild(card(it)));
+  $("listTop").innerHTML=""; sortedTop.forEach(it=>$("listTop").appendChild(card(it)));
+  $("favCount").textContent = st.favorites.length;
+  $("watchCount").textContent = st.watchlist.length;
+}
+renderLists();
+
+/* ========= Favorites / Watchlist ========= */
+function toggleFav(id){
+  const i=st.favorites.indexOf(id);
+  if(i>=0) st.favorites.splice(i,1); else st.favorites.push(id);
+  persist(); renderLists();
+}
+function addWatch(id){
+  if(!st.watchlist.includes(id)) st.watchlist.push(id);
+  persist(); renderLists();
+}
+
+/* ========= Details drawer ========= */
+let curId=null, curLang="orig", curQ=null, curPlayUrl=null;
+function openDetails(id){
+  curId=id; const it=byId(id);
+  $("dTitle").textContent = it.title;
+  $("dPoster").src = it.poster;
+  $("dYear").textContent = it.year;
+  $("dRating").textContent = "⭐ "+it.rating;
+  $("dType").textContent = it.type==="series"?"Series":"Movie";
+  $("dStatus").textContent = it.status||"—";
+  const [flag, ...cparts] = it.country.split(" "); $("dFlag").textContent = flag; $("dCountry").textContent = cparts.join(" ");
+  $("dGenres").innerHTML=""; it.genres.forEach(g=>{ const b=document.createElement("span"); b.className="badge"; b.textContent=g; $("dGenres").appendChild(b); });
+  $("dActors").innerHTML=""; it.actors.forEach(a=>{ const b=document.createElement("div"); b.className="actor"; b.textContent=a; $("dActors").appendChild(b); });
+  $("dOverview").textContent = it.overview||"";
+  $("btnAddWatch").onclick=()=>{ addWatch(it.id); };
+  $("btnFav").onclick=()=>{ toggleFav(it.id); };
+  $("btnPlayMain").onclick=()=>openPlayerFor(it);
+
+  if(it.type==="series"){
+    $("seriesBox").style.display="block";
+    const m=st.episodes[it.title]||{};
+    const seasons=Object.keys(m).map(Number).sort((a,b)=>a-b);
+    $("seasonSel").innerHTML= seasons.map(s=>`<option value="${s}">Season ${s}</option>`).join("");
+    $("seasonSel").onchange=renderEpisodes;
+    renderEpisodes();
+  }else{
+    $("seriesBox").style.display="none";
+  }
+
+  $("drawer").classList.add("show");
+}
+$("dClose").onclick=()=>{$("drawer").classList.remove("show");};
+
+function renderEpisodes(){
+  const it=byId(curId), title=it.title, m=st.episodes[title]||{}, s=Number($("seasonSel").value||Object.keys(m)[0]);
+  const eps=m[s]||[];
+  $("epList").innerHTML="";
+  eps.forEach(ep=>{
+    const div=document.createElement("div"); div.className="ep";
+    div.innerHTML=`<img src="${ep.thumb||it.poster}"/><div>
+      <div style="font-weight:800">S${s}E${ep.ep}: ${ep.name}</div>
+      <div class="note">Click play to choose dub/sub and quality</div></div>
+      <button class="play" data-s="${s}" data-e="${ep.ep}">Play</button>`;
+    div.querySelector("button").onclick=()=>openPlayerFor(it, s, ep);
+    $("epList").appendChild(div);
+  });
+}
+
+/* ========= Player ========= */
+const langOpts=[...document.querySelectorAll("#optsLang .opt")];
+const qOpts=[...document.querySelectorAll("#optsQ .opt")];
+langOpts.forEach(o=>o.onclick=()=>{ langOpts.forEach(x=>x.classList.remove("active")); o.classList.add("active"); curLang=o.dataset.lang; updatePlayUrl(); });
+qOpts.forEach(o=>o.onclick=()=>{ qOpts.forEach(x=>x.classList.remove("active")); o.classList.add("active"); curQ=o.dataset.q; updatePlayUrl(); });
+
+function openPlayerFor(item, season=null, ep=null){
+  $("pTitle").textContent = season? `${item.title} • S${season}E${ep.ep}` : item.title;
+  // default selections
+  curLang = "orig"; curQ=null;
+  langOpts.forEach(x=>x.classList.remove("active")); qOpts.forEach(x=>x.classList.remove("active"));
+  document.querySelector('#optsLang .opt[data-lang="orig"]').classList.add("active");
+  // compute available
+  const streams = season? ep.streams : item.streams;
+  // choose first available
+  const langs = Object.keys(streams||{});
+  if(!langs.length){ alert("No streams available. Ask admin to add."); return; }
+  if(!streams[curLang]) curLang=langs[0];
+  const qs = Object.keys(streams[curLang]||{});
+  curQ = qs[qs.length-1] || qs[0] || null;
+  if(curQ) document.querySelector(`#optsQ .opt[data-q="${curQ}"]`)?.classList.add("active");
+  updatePlayUrl(streams);
+
+  $("playerModal").classList.add("show");
+}
+$("pClose").onclick=()=>{ $("playerModal").classList.remove("show"); const v=$("player"); v.pause(); v.src=""; };
+
+function updatePlayUrl(streams=null){
+  const it=byId(curId);
+  streams = streams || it.streams;
+  const v=$("player");
+  const url = (streams?.[curLang]||{})[curQ] || Object.values(streams?.[curLang]||{})[0] || "";
+  curPlayUrl=url;
+  v.src = url || "";
+  $("dlBtn").href = url || "#";
+}
+
+/* ========= Auth (OTP demo, password per phone, remember, forgot) ========= */
+$("btnAccount").onclick=()=>{$("authDrop").classList.toggle("show");};
+$("sendOtp").onclick=()=>{
+  const ph=$("ph").value.trim(); if(!ph){ $("otpNote").textContent="Enter phone first."; return; }
+  st.otp=(Math.floor(1000+Math.random()*9000)).toString(); $("otpNote").textContent="Test OTP (demo): "+st.otp;
+  // Reveal admin block if admin phone:
+  if(ph===ADMIN_PHONE) $("adminBlk").style.display="block"; else $("adminBlk").style.display="none";
+};
+$("enter").onclick=()=>{
+  const ph=$("ph").value.trim(), code=$("otp").value.trim(), name=$("uname").value.trim(), pw=$("pw").value;
+  if(!st.otp || code!==st.otp){ $("authNote").textContent="Invalid OTP."; return; }
+  const rec=st.auth[ph]||{};
+  if(!rec.pass){ // first-time set
+    if(!pw){ $("authNote").textContent="Set a password for this phone."; return; }
+    st.auth[ph]={ username:name||"User", pass:pw, joined:Date.now(), avatar:null };
+  }else{
+    if(pw!==rec.pass){ $("authNote").textContent="Wrong password for this phone."; return; }
+  }
+  // Admin unlock flow
+  if(ph===ADMIN_PHONE){
+    const key=$("adminKey").value.trim(), ap=$("adminPass").value.trim();
+    if(key!==SECRET_VORTEX){ $("authNote").textContent="Admin access restricted."; return; }
+    if(!ap){ $("authNote").textContent="Set your private admin pass."; return; }
+    st.admin=true; st.adminPass=ap;
+  }else{ st.admin=false; st.adminPass=null; }
+
+  st.user={ phone:ph, name: (st.auth[ph]?.username)||name||"User" };
+  persist();
+  $("authNote").textContent="Signed in.";
+  $("authDrop").classList.remove("show");
+  refreshUserUI();
+};
+$("forgotBtn").onclick=()=>{ $("authNote").textContent="Enter phone + OTP, then set new password below."; };
+$("resetBtn").onclick=()=>{
+  const ph=$("ph").value.trim(), code=$("otp").value.trim(), np=$("npw").value, rp=$("rpw").value;
+  if(!st.otp || code!==st.otp){ alert("Invalid OTP."); return; }
+  if(!np || np!==rp){ alert("Passwords do not match."); return; }
+  if(!st.auth[ph]){ alert("Phone not found. Sign up first."); return; }
+  st.auth[ph].pass=np; persist(); alert("Password updated. Use Enter.");
+};
+
+/* ========= Side menu ========= */
+$("btnMenu").onclick=()=>{ $("menu").classList.add("show"); refreshUserUI(); };
+$("btnCloseMenu").onclick=()=>{ $("menu").classList.remove("show"); };
+function refreshUserUI(){
+  if(st.user){
+    $("uNameLbl").textContent = st.user.name;
+    const rec=st.auth[st.user.phone]; $("joinLbl").textContent = "Joined: "+new Date(rec.joined).toLocaleDateString();
+    if(rec.avatar){ $("avatar").innerHTML=`<img src="${rec.avatar}" style="width:100%;height:100%;object-fit:cover"/>`; }
+  }else{
+    $("uNameLbl").textContent="Guest"; $("joinLbl").textContent="Not signed in"; $("avatar").textContent="👤";
+  }
+  $("navAdmin").style.display = st.admin? "flex":"none";
+}
+$("navLogout").onclick=()=>{ st.user=null; st.admin=false; st.adminPass=null; persist(); refreshUserUI(); alert("Logged out."); };
+$("navProfile").onclick=()=>{ $("profileDrop").classList.toggle("show"); };
+$("navWatch").onclick=()=>{ // filter list to watchlist
+  st.filters.q=""; $("q").value="";
+  const ids=new Set(st.watchlist);
+  const arr=st.catalog.filter(x=>ids.has(x.id));
+  $("listNew").innerHTML=""; arr.forEach(it=>$("listNew").appendChild(card(it)));
+  $("listTop").innerHTML="";
+};
+$("navFavs").onclick=()=>{
+  st.filters.q=""; $("q").value="";
+  const ids=new Set(st.favorites);
+  const arr=st.catalog.filter(x=>ids.has(x.id));
+  $("listNew").innerHTML=""; arr.forEach(it=>$("listNew").appendChild(card(it)));
+  $("listTop").innerHTML="";
+};
+$("navAdmin").onclick=()=>{ if(st.admin) $("adminDrop").classList.toggle("show"); };
+
+/* ========= Profile panel ========= */
+$("saveProf").onclick=()=>{
+  if(!st.user){ alert("Sign in first."); return; }
+  const ph=st.user.phone; if(!st.auth[ph]) return;
+  st.auth[ph].username = $("profName").value.trim()||st.auth[ph].username;
+  st.user.name = st.auth[ph].username;
+  persist(); refreshUserUI(); alert("Saved.");
+};
+$("avatarFile").onchange=(e)=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader(); r.onload=()=>{ if(!st.user) return; st.auth[st.user.phone].avatar=r.result; persist(); refreshUserUI(); alert("Avatar set."); };
+  r.readAsDataURL(f);
+};
+function openProfilePrefill(){
+  if(!st.user){ $("profName").value=""; $("profJoin").value=""; return; }
+  const rec=st.auth[st.user.phone]; $("profName").value=rec.username; $("profJoin").value=new Date(rec.joined).toLocaleString();
+}
+$("btnAccount").addEventListener("click", openProfilePrefill);
+
+/* ========= Admin panel actions ========= */
+$("addTitle").onclick=()=>{
+  if(!st.admin) return alert("Admin only.");
+  const t={
+    id:uid(),
+    type:$("aType").value,
+    title:$("aTitle").value.trim(),
+    year:Number($("aYear").value)||0,
+    rating:Number($("aRating").value)||0,
+    country:$("aCountry").value.trim(),
+    genres:$("aGenres").value.split(",").map(s=>s.trim()).filter(Boolean),
+    actors:$("aActors").value.split(",").map(s=>s.trim()).filter(Boolean),
+    status:$("aStatus").value.trim(),
+    overview:$("aOverview").value.trim(),
+    poster:$("aPoster").value.trim()||"https://via.placeholder.com/342x513?text=Poster",
+    streams: safeJSON($("aStreams").value)
+  };
+  if(!t.title){ alert("Title required"); return; }
+  st.catalog.unshift(t); persist(); renderLists(); alert("Added.");
+};
+$("addEp").onclick=()=>{
+  if(!st.admin) return alert("Admin only.");
+  const title=$("sTitle").value.trim(), s=Number($("sNum").value), e=Number($("eNum").value);
+  if(!title || !s || !e){ alert("Fill title, season, episode."); return; }
+  st.episodes[title] = st.episodes[title]||{};
+  st.episodes[title][s] = st.episodes[title][s]||[];
+  st.episodes[title][s].push({
+    ep:e, name:$("eName").value.trim()||(`Episode ${e}`),
+    thumb:$("eThumb").value.trim()||"",
+    streams: safeJSON($("eStreams").value)
+  });
+  persist(); alert("Episode added.");
+};
+$("bulkImport").onclick=()=>{
+  if(!st.admin) return alert("Admin only.");
+  const f=$("bulkFile").files[0]; if(!f) return alert("Choose JSON file.");
+  const r=new FileReader(); r.onload=()=>{
+    try{
+      const j=JSON.parse(r.result);
+      if(Array.isArray(j.catalog)) st.catalog = j.catalog;
+      if(j.episodes) st.episodes = j.episodes;
+      persist(); renderLists(); alert("Imported.");
+    }catch(err){ alert("Invalid JSON."); }
+  };
+  r.readAsText(f);
+};
+$("bulkExport").onclick=()=>{
+  const data = { catalog:st.catalog, episodes:st.episodes };
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a"); a.href=url; a.download="cineverse-export.json"; a.click();
+  URL.revokeObjectURL(url);
+};
+function safeJSON(txt){ try{ return JSON.parse(txt||"{}"); }catch(e){ return {}; } }
+
+/* ========= Close drops on outside click ========= */
+window.addEventListener("click",(e)=>{
+  for(const id of ["authDrop","profileDrop","adminDrop"]){
+    const box=$(id); if(!box) continue;
+    const isBtn = e.target.closest("#btnAccount") || e.target.closest("#navProfile") || e.target.closest("#navAdmin");
+    if(!box.contains(e.target) && !isBtn) box.classList.remove("show");
+  }
+});
+
+/* ========= Initial UI fill ========= */
+function boot(){
+  refreshUserUI();
+  renderLists();
+}
+boot();
+</script>
+</body>
+</html>
